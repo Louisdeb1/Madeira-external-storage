@@ -17,9 +17,9 @@ cat > "$app/Info.plist" <<P
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>madeira</string></array></dict></array>
 </dict></plist>
 P
-# As a sideloaded app has: without them there is no Keychain.
+# For the Keychain. No application-identifier: with a made-up one, iOS asks "Open in Madeira?" for the app's own links.
 cat > "$work/ent.plist" <<END
-<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>TEST.$id</string>
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>keychain-access-groups</key><array><string>TEST.$id</string></array></dict></plist>
 END
 xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios18.0-simulator \

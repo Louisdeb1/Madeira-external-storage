@@ -31,7 +31,12 @@ static void present(UIViewController *vc, BOOL animated) {
     [stage.rootViewController presentViewController:vc animated:animated completion:nil];
     if (watch) return;
     // An alert's own buttons dismiss it without a call we could rely on: look whether it is gone.
-    watch = [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *timer) { if (!stage.rootViewController.presentedViewController) leave(); }];
+    // Twice in a row, so that a button's own action, which comes after, can show something in its place.
+    __block int gone = 0;
+    watch = [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *timer) {
+        gone = stage.rootViewController.presentedViewController ? 0 : gone + 1;
+        if (gone > 1) leave();
+    }];
 }
 BOOL mx_stage_present(UIViewController *vc, BOOL animated) {
     UIWindowScene *scene = mx_scene();

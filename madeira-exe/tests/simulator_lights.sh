@@ -37,7 +37,6 @@ cat "$work/tuya.txt"
 
 echo "== the keys are kept, in the Keychain only"
 xcrun simctl terminate "$device" $id; xcrun simctl launch "$device" $id; sleep 3
-xcrun simctl openurl "$device" "madeira://lumieres"; sleep 3
-ui texts
+ui "open|madeira://lumieres" pause pause pause pause texts
 tail -1 "$result" | grep -q "Lampe chambre=" || fail "keys not kept"
 if grep -rl testsecret "$docs/.." 2>/dev/null; then fail "the secret is in a file"; fi

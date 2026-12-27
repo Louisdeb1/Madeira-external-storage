@@ -30,7 +30,7 @@ import UIKit
     let step = steps.removeFirst(), part = step.split(separator: "|").map(String.init)
     let page = (shownNow() as? UINavigationController)?.topViewController
     let table = views(UITableView.self, in: page?.view).first
-    func done(_ ok: Bool) { note((ok ? "ui ok " : "ui MISSING ") + step) }
+    func done(_ ok: Bool) { note((ok ? "ui ok " : "ui MISSING ") + part.prefix(2).joined(separator: "|")) }
 
     switch part[0] {
     case "bulb":
@@ -38,6 +38,9 @@ import UIKit
         note("bulb in a \(Int(bulb?.window?.frame.width ?? 0)) pt window, key=\(bulb?.window?.isKeyWindow ?? true)")
         bulb?.sendActions(for: .primaryActionTriggered)
         done(bulb != nil)
+    case "open":   // as Raccourcis coming back; simctl would be asked "Open in Madeira?"
+        UIApplication.shared.open(URL(string: part[1])!)
+        done(true)
     case "cell":
         let cell = table?.visibleCells.first { $0.textLabel?.text == part[1] }
         if let table, let cell, let at = table.indexPath(for: cell) { table.delegate?.tableView?(table, didSelectRowAt: at) }
