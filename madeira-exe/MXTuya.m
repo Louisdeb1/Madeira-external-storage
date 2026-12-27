@@ -175,14 +175,14 @@ static NSString *encoded(NSString *s) {
         else done(all, nil);
     }];
 }
-- (void)devices:(void (^)(NSArray *, NSString *))done { [self page:nil into:[NSMutableArray array] left:10 done:done]; }
-- (void)functionsOf:(NSString *)device done:(void (^)(NSArray *, NSString *))done {
+- (void)devices:(void (^)(NSArray<NSDictionary *> *, NSString *))done { [self page:nil into:[NSMutableArray array] left:10 done:done]; }
+- (void)functionsOf:(NSString *)device done:(void (^)(NSArray<NSDictionary *> *, NSString *))done {
     [self request:@"GET" path:[NSString stringWithFormat:@"/v1.0/iot-03/devices/%@/functions", encoded(device)] query:nil body:nil again:NO done:^(NSDictionary *result, NSString *problem) {
         id list = [result isKindOfClass:NSDictionary.class] ? result[@"functions"] : nil;
         done([list isKindOfClass:NSArray.class] ? list : nil, problem);
     }];
 }
-- (void)send:(NSArray *)commands to:(NSString *)device done:(void (^)(NSString *))done {
+- (void)send:(NSArray<NSDictionary *> *)commands to:(NSString *)device done:(void (^)(NSString *))done {
     [self request:@"POST" path:[NSString stringWithFormat:@"/v1.0/iot-03/devices/%@/commands", encoded(device)] query:nil body:@{ @"commands": commands } again:NO done:^(id result, NSString *problem) {
         BOOL refused = !problem && [result isKindOfClass:NSNumber.class] && ![result boolValue];
         done(refused ? @"L'appareil a refusé la commande." : problem);
