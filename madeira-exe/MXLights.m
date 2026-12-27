@@ -189,7 +189,7 @@ static void complain(UIViewController *vc, NSString *message) {
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)section { return section == 0 ? @"Projet Tuya" : nil; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)section {
     if (section == 0) return @"1. Dans l'app Smart Life, ajoute tes appareils LSC (retire-les d'abord de LSC Smart Connect).\n"
-        "2. Sur platform.tuya.com, crée un projet Cloud gratuit, centre de données « Central Europe ».\n"
+        "2. Sur platform.tuya.com, crée un projet Cloud : centre de données « Central Europe », service « IoT Core ».\n"
         "3. Dans le projet : Devices › Link Tuya App Account › Add App Account, puis scanne le code avec Smart Life.\n"
         "4. Recopie ici l'Access ID et l'Access Secret (onglet Overview). Ils restent dans le trousseau de cet iPad.";
     return section == 1 ? @"Sans le bouton, l'adresse madeira://lumieres ouvre ce panneau (Safari ou Raccourcis)." : nil;
@@ -279,7 +279,8 @@ static void complain(UIViewController *vc, NSString *message) {
     if (at.section == 0 && !_rows.count) {
         BOOL ready = MXTuya.shared.ready;
         cell.textLabel.text = !ready ? @"Connecter mes appareils…" : _loading ? @"Recherche des appareils…" : _problem ? @"Appareils non chargés" : @"Aucun appareil";
-        cell.detailTextLabel.text = !ready ? @"Il faut une clé gratuite de Tuya, une seule fois." : _loading ? nil : _problem ?: @"Vérifie que ton compte Smart Life est lié au projet Tuya, puis tire vers le bas.";
+        cell.detailTextLabel.text = !ready ? @"Il faut une clé gratuite de Tuya, une seule fois." : _loading ? nil
+            : [NSString stringWithFormat:@"%@\nTouche ici pour réessayer.", _problem ?: @"Vérifie que ton compte Smart Life est lié au projet Tuya."];
         cell.accessoryType = ready ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
     } else if (at.section == 0) {
         MXDevice *d = _rows[(NSUInteger)at.row][0]; NSString *code = _rows[(NSUInteger)at.row][1];
@@ -318,7 +319,7 @@ static void complain(UIViewController *vc, NSString *message) {
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)at {
     [t deselectRowAtIndexPath:at animated:YES];
-    if (at.section == 0 && !_rows.count) { if (!MXTuya.shared.ready) [self keys]; return; }
+    if (at.section == 0 && !_rows.count) { if (!MXTuya.shared.ready) [self keys]; else if (!_loading) [self load]; return; }
     if (at.section == 0) {
         MXDevice *d = _rows[(NSUInteger)at.row][0];
         if (![_rows[(NSUInteger)at.row][1] isEqual:@"switch_led"] || !d.adjustable || !d.online) return;

@@ -2,7 +2,8 @@
 """A stand-in for Tuya's cloud: checks every request's signature as Tuya documents it, and keeps what it is told.
 usage: tuya_server.py <port> <journal>"""
 import hashlib, hmac, json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import parse_qsl, urlsplit
 
 KEY, SECRET = "testkey", "testsecret"
@@ -28,6 +29,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_any(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/ready": return self.reply(True)
         url = urlsplit(self.path); query = sorted(parse_qsl(url.query, keep_blank_values=True))
         path = url.path + ("?" + "&".join(f"{k}={v}" for k, v in query) if query else "")
         token = self.headers.get("access_token") or ""
@@ -56,4 +58,9 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_any
 
 
-HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+class Server(ThreadingHTTPServer):
+    def server_bind(self):   # HTTPServer's own looks this address up by name, which can take a minute on a Mac
+        TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address
+
+
+Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()

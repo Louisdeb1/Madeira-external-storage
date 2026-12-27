@@ -3,6 +3,8 @@
 echo "== lights and plugs"
 python3 "$here/tests/tuya_server.py" 8787 "$work/tuya.txt" & server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
+for _ in $(seq 60); do curl -fsS -m 2 http://127.0.0.1:8787/ready >/dev/null 2>&1 && break; sleep 0.5; done
+curl -fsS -m 2 http://127.0.0.1:8787/ready >/dev/null || fail "the stand-in server did not start"
 printf %s http://127.0.0.1:8787 > "$docs/tuya-test.txt"
 xcrun simctl terminate "$device" $id; xcrun simctl launch "$device" $id; sleep 3
 ui() {   # steps of HostScript.swift

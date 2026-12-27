@@ -28,7 +28,8 @@ jobs:
         run: |
           clang -fobjc-arc -fmodules -Wall -Wextra -Werror -Wno-unused-parameter MXTuya.m MXCodes.m tests/tuya_test.m -o "$RUNNER_TEMP/tuya_test"
           python3 tests/tuya_server.py 8788 "$RUNNER_TEMP/tuya.txt" & server=$!
-          sleep 2; "$RUNNER_TEMP/tuya_test" 8788; kill $server
+          for _ in $(seq 60); do curl -fsS -m 2 http://127.0.0.1:8788/ready >/dev/null 2>&1 && break; sleep 0.5; done
+          "$RUNNER_TEMP/tuya_test" 8788; kill $server
       - name: iPad simulator
         run: madeira-exe/tests/simulator.sh "$RUNNER_TEMP/sim"
       - uses: actions/upload-artifact@v4
