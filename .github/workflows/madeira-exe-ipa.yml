@@ -1,0 +1,62 @@
+name: Madeira 0.3.19 + ouvrir un .exe (IPA)
+
+on:
+  push:
+    branches: [claude/madeira-ouvrir-exe]
+    paths: [madeira-exe/**, .github/workflows/madeira-exe-ipa.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Portable checks
+        run: |
+          clang -Wall -Wextra -Werror -fsanitize=address,undefined madeira-exe/mx_core.c madeira-exe/tests/core_test.c -o "$RUNNER_TEMP/core_test"
+          "$RUNNER_TEMP/core_test"
+      - name: iPad simulator
+        run: madeira-exe/tests/simulator.sh "$RUNNER_TEMP/sim"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-simulateur
+          path: ${{ runner.temp }}/sim/shots
+
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      URL: https://github.com/willfaust/Madeira/releases/download/v0.3.19/Madeira-0.3.19.ipa
+      SHA256: 9a9fe8d870c0207148cbb59c0a7c5c34cf8f0eb70f018c8b9153d5bff4ff4d38
+    steps:
+      - uses: actions/checkout@v4
+      - name: Official IPA
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/in.ipa" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/in.ipa" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/app"; ditto -x -k "$RUNNER_TEMP/in.ipa" "$RUNNER_TEMP/app"
+      - name: Add the module and sign ad hoc with the same entitlements
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/app/Payload/Madeira.app"; ENT="$RUNNER_TEMP/entitlements.plist"
+          codesign -d --entitlements "$ENT" --xml "$APP"; test -s "$ENT"
+          madeira-exe/build_framework.sh iphoneos "$APP/Frameworks"
+          python3 madeira-exe/patch_app.py "$APP"
+          codesign --force --sign - --entitlements "$ENT" --generate-entitlement-der "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -d --entitlements "$RUNNER_TEMP/after.plist" --xml "$APP"; cmp "$ENT" "$RUNNER_TEMP/after.plist"
+          otool -L "$APP/Madeira" | grep MadeiraExe
+          mkdir -p out; (cd "$RUNNER_TEMP/app" && zip -qry -1 "$GITHUB_WORKSPACE/out/Madeira-0.3.19-exe.ipa" Payload)
+          shasum -a 256 out/Madeira-0.3.19-exe.ipa; ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Madeira-0.3.19-exe
+          path: out/Madeira-0.3.19-exe.ipa
+          compression-level: 0
+          if-no-files-found: error
