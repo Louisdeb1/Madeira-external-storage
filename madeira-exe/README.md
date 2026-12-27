@@ -6,6 +6,7 @@ IPA de [Madeira 0.3.19](https://github.com/willfaust/Madeira/releases/tag/v0.3.1
 - Programme avec des DLL ou des données : copier **tout son dossier** dans `Madeira › wine › drive_c`, puis toucher le `.exe` à cet endroit.
 - Chaque programme lancé reçoit sa propre fiche dans la bibliothèque au redémarrage suivant de Madeira. « Dernier .exe ouvert » relance le dernier.
 - Chemins avec accents : renommer avec des lettres simples (limite des scripts de Windows).
+- En cas de souci : `madeira-exe-journal.txt`, dans le dossier Madeira de Fichiers, dit ce que le module a fait.
 
 Ce que ça ne change pas : il faut JIT, et tout ne marche pas. Pilotes, anti-triche au niveau du noyau et programmes 16 bits sont exclus.
 

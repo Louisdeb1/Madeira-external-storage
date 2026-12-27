@@ -13,18 +13,30 @@
 @import UIKit;
 @import Foundation;
 @import ObjectiveC;
+@import Darwin;
+@import QuartzCore;
 #import "mx_core.h"
 
 static NSString *const kRunner = @"madeira-exe/run.bat";
 static NSString *const kQueue = @"madeira-exe.queue";
 static NSString *const kSize = @"madeira-exe.size";
 
+static NSString *documents(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
 static void mxlog(NSString *format, ...) {
     va_list a; va_start(a, format);
     NSString *s = [[NSString alloc] initWithFormat:format arguments:a]; va_end(a);
     fprintf(stderr, "[madeira-exe] %s\n", s.UTF8String);
+    // Documents/madeira-exe-journal.txt, readable in Files; starts over past 64 KB.
+    static dispatch_queue_t queue; static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("madeira-exe.journal", DISPATCH_QUEUE_SERIAL); });
+    NSString *line = [NSString stringWithFormat:@"%@ %@\n", NSDate.date.description, s];
+    dispatch_async(queue, ^{
+        FILE *f = fopen([documents() stringByAppendingPathComponent:@"madeira-exe-journal.txt"].fileSystemRepresentation, "a");
+        if (!f) return;
+        if (ftell(f) > 64 * 1024) f = freopen(NULL, "w", f);
+        if (f) { fputs(line.UTF8String, f); fclose(f); }
+    });
 }
-static NSString *documents(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
 static NSString *drive(void) { return [documents() stringByAppendingPathComponent:@"wine/drive_c"]; }
 static NSString *windowsPath(NSString *relative) {
     return [@"C:\\" stringByAppendingString:[relative stringByReplacingOccurrencesOfString:@"/" withString:@"\\"]];
@@ -137,23 +149,30 @@ NSString *mx_prepare(NSString *relative, mx_kind kind, BOOL console) {
     return ok ? nil : error.localizedDescription ?: @"Écriture impossible.";
 }
 
-/// Copies a program from outside into C:\Programmes. Returns its path below drive_c.
-NSString *mx_import(NSURL *source, NSError **error) {
+/// Copies a program from outside into C:\Programmes. Returns its path below drive_c, or nil and what went wrong.
+/// The copy is checked before it takes the place of an older one.
+NSString *mx_import(NSURL *source, mx_kind kind, NSString **wrong) {
     char safe[128];
     mx_safe_name(source.lastPathComponent.UTF8String, safe, sizeof safe);
     NSString *name = @(safe), *folder = [@"Programmes" stringByAppendingPathComponent:name.stringByDeletingPathExtension];
     NSString *relative = [folder stringByAppendingPathComponent:name], *target = [drive() stringByAppendingPathComponent:relative];
     NSFileManager *fm = NSFileManager.defaultManager;
-    if (![fm createDirectoryAtPath:target.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:error]) return nil;
+    NSError *folderError = nil;
+    if (![fm createDirectoryAtPath:target.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:&folderError]) { *wrong = folderError.localizedDescription; return nil; }
     NSString *part = [target stringByAppendingString:@".part"];
     [fm removeItemAtPath:part error:nil];
     __block BOOL ok = NO; __block NSError *failed = nil; NSError *coordination = nil;
     [[NSFileCoordinator new] coordinateReadingItemAtURL:source options:0 error:&coordination byAccessor:^(NSURL *url) {
         NSError *e = nil; ok = [fm copyItemAtURL:url toURL:[NSURL fileURLWithPath:part] error:&e]; failed = e;
     }];
+    *wrong = ok ? (kind == MX_KIND_EXE ? problem(mx_read_pe(part.fileSystemRepresentation)) : nil) : (failed ?: coordination).localizedDescription ?: @"Copie impossible.";
     // rename() puts the new version over an older one in one step; the program's saves beside it stay.
-    if (ok && rename(part.fileSystemRepresentation, target.fileSystemRepresentation) != 0) { ok = NO; failed = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil]; }
-    if (!ok) { [fm removeItemAtPath:part error:nil]; if (error) *error = failed ?: coordination; return nil; }
+    if (!*wrong && rename(part.fileSystemRepresentation, target.fileSystemRepresentation) != 0) *wrong = @(strerror(errno));
+    if (*wrong) {
+        [fm removeItemAtPath:part error:nil];
+        rmdir(target.stringByDeletingLastPathComponent.fileSystemRepresentation);   // only when it is empty
+        return nil;
+    }
     return relative;
 }
 
@@ -188,23 +207,26 @@ static void ask(NSString *relative, mx_kind kind, mx_pe pe, BOOL copied) {
     show(a, 60);
 }
 
-/// YES when the file is one of ours.
+/// YES when the file is one of ours. On the main thread.
 BOOL mx_open(NSURL *url) {
     mx_kind kind = url.isFileURL ? mx_kind_of(url.lastPathComponent.UTF8String) : MX_KIND_UNSUPPORTED;
     if (kind == MX_KIND_UNSUPPORTED) return NO;
+    // One tap can come by both hooks below.
+    static NSString *last; static CFTimeInterval at;
+    CFTimeInterval now = CACurrentMediaTime();
+    if ([last isEqual:url.path] && now - at < 2) return YES;
+    last = url.path; at = now;
     BOOL scoped = [url startAccessingSecurityScopedResource];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *relative = relativeToDrive(url.path);
         BOOL copied = relative == nil;
-        NSError *error = nil;
-        if (copied) relative = mx_import(url, &error);
+        NSString *wrong = nil;
+        if (copied) relative = mx_import(url, kind, &wrong);
         if (scoped) [url stopAccessingSecurityScopedResource];
         mx_pe pe = { 0 };
-        NSString *wrong = relative ? nil : error.localizedDescription ?: @"Copie impossible.";
         if (relative && kind == MX_KIND_EXE) {
             pe = mx_read_pe([drive() stringByAppendingPathComponent:relative].fileSystemRepresentation);
             wrong = problem(pe);
-            if (wrong && copied) [NSFileManager.defaultManager removeItemAtPath:[drive() stringByAppendingPathComponent:relative] error:nil];
         }
         mxlog(@"opened kind=%d copied=%d status=%d machine=%x ok=%d", kind, copied, pe.status, pe.machine, wrong == nil);
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -219,42 +241,48 @@ BOOL mx_open(NSURL *url) {
 static void take(NSSet<UIOpenURLContext *> *contexts, NSString *when) {
     for (UIOpenURLContext *c in contexts) if (mx_open(c.URL)) { mxlog(@"file received (%@)", when); return; }
 }
-/// Wraps the scene delegate's two URL entry points. Madeira's own handling goes on as before.
+/// Files opened while the app runs: wraps the scene delegate's method. Madeira's own handling goes on as before.
 static void hook(Class cls) {
     static NSMutableSet *done; if (!done) done = [NSMutableSet set];
     if (!cls || [done containsObject:NSStringFromClass(cls)]) return;
     [done addObject:NSStringFromClass(cls)];
-    SEL opened = @selector(scene:openURLContexts:), connects = @selector(scene:willConnectToSession:options:);
+    SEL opened = @selector(scene:openURLContexts:);
     Method m = class_getInstanceMethod(cls, opened);
-    void (*oldOpened)(id, SEL, id, id) = m ? (void *)method_getImplementation(m) : NULL;
+    void (*old)(id, SEL, id, id) = m ? (void *)method_getImplementation(m) : NULL;
     class_replaceMethod(cls, opened, imp_implementationWithBlock(^(id me, UIScene *scene, NSSet *contexts) {
-        if (oldOpened) oldOpened(me, opened, scene, contexts);
+        if (old) old(me, opened, scene, contexts);
         take(contexts, @"running");
     }), "v@:@@");
-    m = class_getInstanceMethod(cls, connects);
-    void (*oldConnects)(id, SEL, id, id, id) = m ? (void *)method_getImplementation(m) : NULL;
-    class_replaceMethod(cls, connects, imp_implementationWithBlock(^(id me, UIScene *scene, UISceneSession *session, UISceneConnectionOptions *options) {
-        if (oldConnects) oldConnects(me, connects, scene, session, options);
-        take(options.URLContexts, @"start");
-    }), "v@:@@@");
     mxlog(@"hooked %@", NSStringFromClass(cls));
+}
+/// The file the app is started with: iOS puts it in the scene's connection options, which SwiftUI reads before
+/// anything of ours could wrap its delegate. So the options themselves are watched.
+static void watchStart(void) {
+    Method m = class_getInstanceMethod(UISceneConnectionOptions.class, @selector(URLContexts));
+    if (!m) { mxlog(@"no URLContexts"); return; }
+    NSSet *(*old)(id, SEL) = (void *)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^NSSet *(UISceneConnectionOptions *me) {
+        NSSet *contexts = old(me, @selector(URLContexts));
+        static char taken;   // once for each start, however often the options are read
+        if (contexts.count && !objc_getAssociatedObject(me, &taken)) {
+            objc_setAssociatedObject(me, &taken, @YES, OBJC_ASSOCIATION_RETAIN);
+            if (NSThread.isMainThread) take(contexts, @"start");
+            else dispatch_async(dispatch_get_main_queue(), ^{ take(contexts, @"start"); });
+        }
+        return contexts;
+    }));
 }
 
 __attribute__((constructor)) static void load(void) {
     @autoreleasepool {
         mx_update_library();
-        // UIKit sets a scene's delegate before it asks it to connect.
-        Method m = class_getInstanceMethod(UIScene.class, @selector(setDelegate:));
-        void (*old)(id, SEL, id) = (void *)method_getImplementation(m);
-        method_setImplementation(m, imp_implementationWithBlock(^(UIScene *scene, id delegate) {
-            if (delegate && [scene.session.role isEqual:UIWindowSceneSessionRoleApplication]) hook(object_getClass(delegate));
-            old(scene, @selector(setDelegate:), delegate);
-        }));
+        watchStart();
+        hook(NSClassFromString(@"SwiftUI.AppSceneDelegate"));   // else at the first activation, below
         NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
         [nc addObserverForName:UISceneDidActivateNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             UIWindowScene *s = n.object;
             if (![s isKindOfClass:UIWindowScene.class] || ![s.session.role isEqual:UIWindowSceneSessionRoleApplication]) return;
-            hook(object_getClass(s.delegate));   // in case the setter was not used
+            hook(object_getClass(s.delegate));
             // This screen's shape at 896 lines, for the entries made at the next start.
             CGSize b = s.screen.bounds.size; double wide = MAX(b.width, b.height), high = MIN(b.width, b.height);
             if (high > 0) [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"%dx%d", (int)lround(896 * wide / high / 8) * 8, 896] forKey:kSize];
