@@ -44,13 +44,11 @@ jobs:
       - name: Add the module and sign ad hoc with the same entitlements
         run: |
           set -euo pipefail
-          APP="$RUNNER_TEMP/app/Payload/Madeira.app"; ENT="$RUNNER_TEMP/entitlements.plist"
-          codesign -d --entitlements "$ENT" --xml "$APP"; test -s "$ENT"
+          APP="$RUNNER_TEMP/app/Payload/Madeira.app"
           madeira-exe/build_framework.sh iphoneos "$APP/Frameworks"
           python3 madeira-exe/patch_app.py "$APP"
-          codesign --force --sign - --entitlements "$ENT" --generate-entitlement-der "$APP"
-          codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -d --entitlements "$RUNNER_TEMP/after.plist" --xml "$APP"; cmp "$ENT" "$RUNNER_TEMP/after.plist"
+          madeira-exe/sign_app.sh "$APP"
+          python3 madeira-exe/entitlements.py "$APP/Madeira" | grep increased-memory-limit
           otool -L "$APP/Madeira" | grep MadeiraExe
           mkdir -p out; (cd "$RUNNER_TEMP/app" && zip -qry -1 "$GITHUB_WORKSPACE/out/Madeira-0.3.19-exe.ipa" Payload)
           shasum -a 256 out/Madeira-0.3.19-exe.ipa; ls -l out
