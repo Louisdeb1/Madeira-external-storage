@@ -26,7 +26,9 @@ func note(_ s: String) {
             MainActor.assumeIsolated {
                 openWaitingFile()
                 let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-                guard let alert = scene?.windows.first?.rootViewController?.presentedViewController as? UIAlertController, alert.viewIfLoaded?.window != nil,
+                var shown = scene?.windows.first?.rootViewController
+                while let next = shown?.presentedViewController { shown = next }
+                guard let alert = shown as? UIAlertController, alert.viewIfLoaded?.window != nil,
                       !alert.isBeingDismissed, !seen.contains(ObjectIdentifier(alert)) else { return }
                 seen.insert(ObjectIdentifier(alert)); kept.append(alert)
                 note("alert \(alert.title ?? "") | \((alert.message ?? "").replacingOccurrences(of: "\n", with: " / "))")

@@ -32,12 +32,15 @@ fail() { failures=$((failures + 1)); echo "FAILED: $1"; xcrun simctl io "$device
 wait_for() { for _ in $(seq 40); do grep -qF -- "$1" "$result" 2>/dev/null && return 0; sleep 0.5; done; fail "missing: $1"; }
 open_file() {   # as a tap in Files; if simctl does not deliver it, the stand-in app hands it to its scene delegate
   xcrun simctl openurl "$device" "file://$1" || true
-  for _ in $(seq 16); do grep -qF "url file $(basename "$1")" "$result" 2>/dev/null && { echo "delivered by iOS: $(basename "$1")"; return 0; }; sleep 0.5; done
+  for _ in $(seq 60); do grep -qF "url file $(basename "$1")" "$result" 2>/dev/null && { echo "delivered by iOS: $(basename "$1")"; return 0; }; sleep 0.5; done
   echo "NOT delivered by iOS, handed over by the test app: $(basename "$1")"
   xcrun simctl launch "$device" $id; sleep 2; printf %s "$1" > "$docs/open.txt"
 }
 link='url madeira madeira://play?exe=C:%5Cmadeira-exe%5Crun.bat'
 runner="$docs/wine/drive_c/madeira-exe/run.bat"
+
+echo "== first start of a fresh simulator, so that the next ones are quick; then really closed"
+xcrun simctl launch "$device" $id; sleep 8; xcrun simctl terminate "$device" $id; rm -f "$result"
 
 echo "== cold start with a file"
 open_file "$work/Topil.exe"
@@ -52,13 +55,19 @@ wait_for "alert outil.exe | Programme 32 bits, console / C:\\Outil\\outil.exe"
 for _ in $(seq 20); do grep -qF '"C:\Outil\outil.exe"' "$runner" && break; sleep 0.5; done
 grep -F '"C:\Outil\outil.exe"' "$runner" || fail "runner not rewritten"; test ! -e "$docs/wine/drive_c/Programmes/outil" || fail check
 
+echo "== a second file while the first question is still up: only the new question stays"
+cp "$work/Topil.exe" "$work/Deux.exe"; rm -f "$runner"
+xcrun simctl openurl "$device" "file://$work/Topil.exe" & xcrun simctl openurl "$device" "file://$work/Deux.exe"; wait
+wait_for "alert Deux.exe | Programme 64 bits"
+for _ in $(seq 20); do [ -e "$runner" ] && break; sleep 0.5; done; test -e "$runner" || fail "nothing started"
+
 echo "== not a program"
 open_file "$work/faux.exe"
 wait_for "alert faux.exe | Ce fichier n'est pas un programme Windows."; test ! -e "$docs/wine/drive_c/Programmes/faux" || fail "left behind"
 
 echo "== restart: each program has its own entry, and nothing is added twice"
 for _ in 1 2; do xcrun simctl terminate "$device" $id; xcrun simctl launch "$device" $id; sleep 3; done
-tail -1 "$result" | grep -E '^library Dernier \.exe ouvert\|madeira-exe/run\.bat\|0\|[0-9]+x896 ; Topil\|Programmes/Topil/Topil\.exe\|64\|[0-9]+x896 ; outil\|Outil/outil\.exe\|32\|[0-9]+x896$' || fail check
+tail -1 "$result" | grep -E '^library Dernier \.exe ouvert\|madeira-exe/run\.bat\|0\|[0-9]+x896 ; Topil\|Programmes/Topil/Topil\.exe\|64\|[0-9]+x896 ; outil\|Outil/outil\.exe\|32\|[0-9]+x896( ; Deux\|Programmes/Deux/Deux\.exe\|64\|[0-9]+x896)?$' || fail check
 
 echo "== a library Madeira cannot read is left alone"
 xcrun simctl terminate "$device" $id; echo '{"version":2,"entries":[]}' > "$docs/madeira-library.json"

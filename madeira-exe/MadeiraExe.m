@@ -112,10 +112,21 @@ static UIViewController *top(void) {
     }
     return nil;
 }
-/// Presents once the app has a window (a cold start opens the file before there is one).
+/// Presents once the app has a window (a cold start opens the file before there is one). A question about an
+/// earlier file still on screen makes way for the new one.
 static void show(UIAlertController *alert, int tries) {
+    static __weak UIAlertController *current;
+    UIAlertController *old = current;
+    if (old.presentingViewController && !old.isBeingDismissed) {
+        [old.presentingViewController dismissViewControllerAnimated:NO completion:^{ show(alert, tries); }];
+        return;
+    }
     UIViewController *vc = top();
-    if (vc.viewIfLoaded.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) { [vc presentViewController:alert animated:YES completion:nil]; return; }
+    if (!old.isBeingDismissed && vc.viewIfLoaded.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+        current = alert;
+        [vc presentViewController:alert animated:YES completion:nil];
+        return;
+    }
     if (tries <= 0) { mxlog(@"no window to ask in"); return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ show(alert, tries - 1); });
 }
