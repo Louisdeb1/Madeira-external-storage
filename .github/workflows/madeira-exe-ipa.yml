@@ -23,6 +23,12 @@ jobs:
         run: |
           clang -Wall -Wextra -Werror -fsanitize=address,undefined madeira-exe/mx_core.c madeira-exe/tests/core_test.c -o "$RUNNER_TEMP/core_test"
           "$RUNNER_TEMP/core_test"
+      - name: Lights, against a stand-in for Tuya
+        working-directory: madeira-exe
+        run: |
+          clang -fobjc-arc -fmodules -Wall -Wextra -Werror -Wno-unused-parameter MXTuya.m MXCodes.m tests/tuya_test.m -o "$RUNNER_TEMP/tuya_test"
+          python3 tests/tuya_server.py 8788 "$RUNNER_TEMP/tuya.txt" & server=$!
+          sleep 2; "$RUNNER_TEMP/tuya_test" 8788; kill $server
       - name: iPad simulator
         run: madeira-exe/tests/simulator.sh "$RUNNER_TEMP/sim"
       - uses: actions/upload-artifact@v4

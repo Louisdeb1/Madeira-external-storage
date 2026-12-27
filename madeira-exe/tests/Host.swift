@@ -18,6 +18,7 @@ func note(_ s: String) {
 
 @main struct Host: App {
     init() {
+        if let test = try? String(contentsOf: documents.appendingPathComponent("tuya-test.txt"), encoding: .utf8) { UserDefaults.standard.set(test, forKey: "madeira-exe.tuya-test") }
         do {
             let library = try JSONDecoder().decode(Library.self, from: Data(contentsOf: documents.appendingPathComponent("madeira-library.json")))
             note("library " + library.entries.map { "\($0.title)|\($0.relativePath)|\($0.bits)|\($0.resolution)" }.joined(separator: " ; "))
@@ -25,9 +26,8 @@ func note(_ s: String) {
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
                 openWaitingFile()
-                let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-                var shown = scene?.windows.first?.rootViewController
-                while let next = shown?.presentedViewController { shown = next }
+                runScript()
+                let shown = shownNow()
                 guard let alert = shown as? UIAlertController, alert.viewIfLoaded?.window != nil,
                       !alert.isBeingDismissed, !seen.contains(ObjectIdentifier(alert)) else { return }
                 seen.insert(ObjectIdentifier(alert)); kept.append(alert)

@@ -16,13 +16,15 @@
 @import Darwin;
 @import QuartzCore;
 #import "mx_core.h"
+#import "MXStage.h"
+#import "MXLights.h"
 
 static NSString *const kRunner = @"madeira-exe/run.bat";
 static NSString *const kQueue = @"madeira-exe.queue";
 static NSString *const kSize = @"madeira-exe.size";
 
 static NSString *documents(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
-static void mxlog(NSString *format, ...) {
+void mxlog(NSString *format, ...) {
     va_list a; va_start(a, format);
     NSString *s = [[NSString alloc] initWithFormat:format arguments:a]; va_end(a);
     fprintf(stderr, "[madeira-exe] %s\n", s.UTF8String);
@@ -102,31 +104,10 @@ void mx_update_library(void) {
 
 #pragma mark - Opening
 
-static UIViewController *top(void) {
-    for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
-        if (![s isKindOfClass:UIWindowScene.class] || ![s.session.role isEqual:UIWindowSceneSessionRoleApplication]) continue;
-        UIWindow *w = ((UIWindowScene *)s).keyWindow ?: ((UIWindowScene *)s).windows.firstObject;
-        UIViewController *vc = w.rootViewController;
-        while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) vc = vc.presentedViewController;
-        if (vc) return vc;
-    }
-    return nil;
-}
 /// Presents once the app has a window (a cold start opens the file before there is one). A question about an
 /// earlier file still on screen makes way for the new one.
 static void show(UIAlertController *alert, int tries) {
-    static __weak UIAlertController *current;
-    UIAlertController *old = current;
-    if (old.presentingViewController && !old.isBeingDismissed) {
-        [old.presentingViewController dismissViewControllerAnimated:NO completion:^{ show(alert, tries); }];
-        return;
-    }
-    UIViewController *vc = top();
-    if (!old.isBeingDismissed && vc.viewIfLoaded.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-        current = alert;
-        [vc presentViewController:alert animated:YES completion:nil];
-        return;
-    }
+    if (mx_stage_present(alert, YES)) return;
     if (tries <= 0) { mxlog(@"no window to ask in"); return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ show(alert, tries - 1); });
 }
@@ -233,6 +214,8 @@ BOOL mx_open(NSURL *url) {
         BOOL copied = relative == nil;
         NSString *wrong = nil;
         if (copied) relative = mx_import(url, kind, &wrong);
+        // A shared file is a copy iOS put in Documents/Inbox. Left there, the next one would be "Topil-1.exe".
+        if (copied && [url.path.stringByDeletingLastPathComponent.lastPathComponent isEqual:@"Inbox"] && [url.path containsString:@"/Documents/Inbox/"]) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
         if (scoped) [url stopAccessingSecurityScopedResource];
         mx_pe pe = { 0 };
         if (relative && kind == MX_KIND_EXE) {
@@ -250,6 +233,7 @@ BOOL mx_open(NSURL *url) {
 #pragma mark - Hooks
 
 static void take(NSSet<UIOpenURLContext *> *contexts, NSString *when) {
+    for (UIOpenURLContext *c in contexts) if ([c.URL.scheme.lowercaseString isEqual:@"madeira"] && [c.URL.host.lowercaseString isEqual:@"lumieres"]) { mx_lights_open(); return; }
     for (UIOpenURLContext *c in contexts) if (mx_open(c.URL)) { mxlog(@"file received (%@)", when); return; }
 }
 /// Files opened while the app runs: wraps the scene delegate's method. Madeira's own handling goes on as before.
@@ -294,6 +278,7 @@ __attribute__((constructor)) static void load(void) {
             UIWindowScene *s = n.object;
             if (![s isKindOfClass:UIWindowScene.class] || ![s.session.role isEqual:UIWindowSceneSessionRoleApplication]) return;
             hook(object_getClass(s.delegate));
+            mx_lights_button(s);
             // This screen's shape at 896 lines, for the entries made at the next start.
             CGSize b = s.screen.bounds.size; double wide = MAX(b.width, b.height), high = MIN(b.width, b.height);
             if (high > 0) [NSUserDefaults.standardUserDefaults setObject:[NSString stringWithFormat:@"%dx%d", (int)lround(896 * wide / high / 8) * 8, 896] forKey:kSize];

@@ -8,6 +8,22 @@ IPA de [Madeira 0.3.19](https://github.com/willfaust/Madeira/releases/tag/v0.3.1
 - Chemins avec accents : renommer avec des lettres simples (limite des scripts de Windows).
 - En cas de souci : `madeira-exe-journal.txt`, dans le dossier Madeira de Fichiers, dit ce que le module a fait.
 
+## Lumières et prises
+
+Le bouton ampoule (à déplacer du doigt, ou à masquer dans ses réglages) ouvre un panneau, aussi pendant qu'un programme tourne. L'adresse `madeira://lumieres` l'ouvre également.
+
+- **LSC Smart Connect, Smart Life et autres appareils Tuya** : marche/arrêt, chaque prise d'une multiprise, luminosité, blanc chaud/froid, couleur, tout allumer/éteindre. Passe par le cloud de Tuya, donc aussi hors de chez soi.
+- **Autres marques** (Philips Hue, IKEA, Maison d'Apple…) : boutons qui lancent un raccourci de l'app Raccourcis.
+
+Préparation pour Tuya, une seule fois :
+
+1. Dans l'app **Smart Life**, ajouter les appareils LSC (les retirer d'abord de LSC Smart Connect : Tuya ne lie que les comptes Smart Life).
+2. Sur [platform.tuya.com](https://platform.tuya.com), créer un projet Cloud (centre de données « Central Europe ») avec le service **IoT Core**.
+3. Dans le projet : *Devices › Link Tuya App Account › Add App Account*, puis scanner le code avec Smart Life.
+4. Dans Madeira : ampoule › Connexion, recopier l'Access ID et l'Access Secret. Ils vont dans le trousseau de l'iPad, nulle part ailleurs.
+
+La formule gratuite de Tuya limite le projet à 10 appareils contrôlables et 26 000 appels par mois.
+
 Ce que ça ne change pas : il faut JIT, et tout ne marche pas. Pilotes, anti-triche au niveau du noyau et programmes 16 bits sont exclus.
 
 ## Fichiers
@@ -16,6 +32,7 @@ Ce que ça ne change pas : il faut JIT, et tout ne marche pas. Pilotes, anti-tri
 |---|---|
 | `mx_core.c` | lecture des `.exe`, noms sûrs, script de lancement (C pur, testé aussi avec Wine) |
 | `MadeiraExe.m` | le module iPad |
+| `MXLights.m`, `MXCodes.m`, `MXTuya.m`, `MXStage.m` | panneau des lumières, codes et cloud Tuya, fenêtre au-dessus de Madeira |
 | `patch_app.py`, `sign_app.sh`, `entitlements.py` | ajout à l'IPA, avec les mêmes droits |
 | `tests/simulator.sh` | essai sur simulateur d'iPad avec une application qui remplace Madeira |
 

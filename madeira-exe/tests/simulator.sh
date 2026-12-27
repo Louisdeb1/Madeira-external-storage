@@ -13,11 +13,17 @@ cat > "$app/Info.plist" <<P
 <key>MinimumOSVersion</key><string>18.0</string><key>UIDeviceFamily</key><array><integer>2</integer></array>
 <key>UILaunchScreen</key><dict/><key>LSSupportsOpeningDocumentsInPlace</key><true/><key>UIFileSharingEnabled</key><true/>
 <key>CFBundleDocumentTypes</key><array/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>madeira</string></array></dict></array>
 </dict></plist>
 P
+# As a sideloaded app has: without them there is no Keychain.
+cat > "$work/ent.plist" <<END
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>TEST.$id</string>
+<key>keychain-access-groups</key><array><string>TEST.$id</string></array></dict></plist>
+END
 xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios18.0-simulator \
-  -Xlinker -headerpad_max_install_names -Xlinker -rpath -Xlinker @executable_path/Frameworks "$here/tests/Host.swift" -o "$app/Madeira"
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$work/ent.plist" -Xlinker -headerpad_max_install_names -Xlinker -rpath -Xlinker @executable_path/Frameworks "$here/tests/Host.swift" "$here/tests/HostScript.swift" -o "$app/Madeira"
 python3 "$here/patch_app.py" "$app"          # the same patch as the real app
 codesign --force --sign - "$app"; codesign --verify --deep --strict "$app"
 
@@ -64,6 +70,8 @@ for _ in $(seq 20); do [ -e "$runner" ] && break; sleep 0.5; done; test -e "$run
 echo "== not a program"
 open_file "$work/faux.exe"
 wait_for "alert faux.exe | Ce fichier n'est pas un programme Windows."; test ! -e "$docs/wine/drive_c/Programmes/faux" || fail "left behind"
+
+. "$here/tests/simulator_lights.sh"
 
 echo "== restart: each program has its own entry, and nothing is added twice"
 for _ in 1 2; do xcrun simctl terminate "$device" $id; xcrun simctl launch "$device" $id; sleep 3; done
