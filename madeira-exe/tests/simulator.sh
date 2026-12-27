@@ -28,24 +28,30 @@ docs="$(xcrun simctl get_app_container "$device" $id data)/Documents"; result="$
 mkdir -p "$docs/wine/drive_c/Outil"; cp "$here/tests/con_i686.exe" "$docs/wine/drive_c/Outil/outil.exe"
 cp "$here/tests/gui_x86_64.exe" "$work/Topil.exe"; echo "not a program" > "$work/faux.exe"
 wait_for() { for _ in $(seq 40); do grep -qF -- "$1" "$result" 2>/dev/null && return 0; sleep 0.5; done; echo "MISSING: $1"; cat "$result" || true; xcrun simctl io "$device" screenshot "$work/shots/echec.png" || true; exit 1; }
+open_file() {   # as a tap in Files; if simctl does not deliver it, the stand-in app hands it to its scene delegate
+  xcrun simctl openurl "$device" "file://$1" || true
+  for _ in $(seq 16); do grep -qF "url file $(basename "$1")" "$result" 2>/dev/null && { echo "delivered by iOS: $(basename "$1")"; return 0; }; sleep 0.5; done
+  echo "NOT delivered by iOS, handed over by the test app: $(basename "$1")"
+  xcrun simctl launch "$device" $id; sleep 2; printf %s "$1" > "$docs/open.txt"
+}
 link='url madeira madeira://play?exe=C:%5Cmadeira-exe%5Crun.bat'
 runner="$docs/wine/drive_c/madeira-exe/run.bat"
 
 echo "== cold start with a file"
-xcrun simctl openurl "$device" "file://$work/Topil.exe"
+open_file "$work/Topil.exe"
 wait_for "alert Topil.exe | Programme 64 bits"; sleep 1; xcrun simctl io "$device" screenshot "$work/shots/lancer.png"
 wait_for "$link"; cmp "$work/Topil.exe" "$docs/wine/drive_c/Programmes/Topil/Topil.exe"
 grep -F 'start "" "C:\Programmes\Topil\Topil.exe"' "$runner"
 wait_for "library Dernier .exe ouvert|madeira-exe/run.bat|0|"
 
 echo "== a program already in drive_c, while running"
-xcrun simctl openurl "$device" "file://$docs/wine/drive_c/Outil/outil.exe"
+open_file "$docs/wine/drive_c/Outil/outil.exe"
 wait_for "alert outil.exe | Programme 32 bits, console / C:\\Outil\\outil.exe"
 for _ in $(seq 20); do grep -qF '"C:\Outil\outil.exe"' "$runner" && break; sleep 0.5; done
 grep -F '"C:\Outil\outil.exe"' "$runner"; test ! -e "$docs/wine/drive_c/Programmes/outil"
 
 echo "== not a program"
-xcrun simctl openurl "$device" "file://$work/faux.exe"
+open_file "$work/faux.exe"
 wait_for "alert faux.exe | Ce fichier n'est pas un programme Windows."; test ! -e "$docs/wine/drive_c/Programmes/faux/faux.exe"
 
 echo "== restart: each program has its own entry, and nothing is added twice"

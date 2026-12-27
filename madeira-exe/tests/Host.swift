@@ -24,6 +24,7 @@ func note(_ s: String) {
         } catch { note("library error \(error)") }
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated {
+                openWaitingFile()
                 let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
                 guard let alert = scene?.windows.first?.rootViewController?.presentedViewController as? UIAlertController, alert.viewIfLoaded?.window != nil,
                       !alert.isBeingDismissed, !seen.contains(ObjectIdentifier(alert)) else { return }
@@ -44,3 +45,16 @@ func note(_ s: String) {
 }
 @MainActor var seen = Set<ObjectIdentifier>()
 @MainActor var kept: [UIAlertController] = []
+
+/// simulator.sh leaves a path in open.txt when simctl cannot open a file in this app: handed to the scene delegate as iOS would.
+@MainActor func openWaitingFile() {
+    let request = documents.appendingPathComponent("open.txt")
+    guard let path = try? String(contentsOf: request, encoding: .utf8), let scene = UIApplication.shared.connectedScenes.first, let delegate = scene.delegate as? NSObject,
+          let context = (UIOpenURLContext.self as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue().perform(NSSelectorFromString("init"))?.takeUnretainedValue() as? NSObject else { return }
+    try? FileManager.default.removeItem(at: request)
+    var count: UInt32 = 0
+    let ivars = class_copyIvarList(UIOpenURLContext.self, &count)
+    for i in 0..<Int(count) { if let v = ivars?[i], let n = ivar_getName(v), String(cString: n).lowercased().hasSuffix("url") { object_setIvar(context, v, NSURL(fileURLWithPath: path)) } }
+    note("handed over \(path.split(separator: "/").last ?? "")")
+    delegate.perform(NSSelectorFromString("scene:openURLContexts:"), with: scene, with: NSSet(object: context))
+}

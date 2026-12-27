@@ -6,6 +6,10 @@ on:
     paths: [madeira-exe/**, .github/workflows/madeira-exe-ipa.yml]
   workflow_dispatch:
 
+concurrency:
+  group: madeira-exe
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

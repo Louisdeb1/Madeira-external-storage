@@ -105,16 +105,17 @@ char *mx_batch(const char *path, mx_kind kind, int console) {
     if (kind == MX_KIND_UNSUPPORTED || !mx_batch_can_hold(path)) return NULL;
     size_t len = strlen(path);
     char *dir = malloc(len + 1), *d = malloc(len * 4 + 1), *t = malloc(len * 4 + 1), *out = malloc(len * 8 + 512);
+    size_t room = len * 8 + 512;
     if (!dir || !d || !t || !out) { free(dir); free(d); free(t); free(out); return NULL; }
     strcpy(dir, path);
     char *cut = strrchr(dir, '\\');
     if (cut == dir + 2) cut[1] = 0; else *cut = 0;       // C:\x.exe is in C:\ itself
     percent(d, dir, 1);
     percent(t, path, kind == MX_KIND_BATCH ? 2 : 1);
-    int n = sprintf(out, "@echo off\r\nrem Written by the open-an-exe add-on; replaced at every start.\r\ncd /d \"%s\"\r\n", d);
-    if (kind == MX_KIND_MSI) sprintf(out + n, "start \"\" msiexec /i \"%s\"\r\n", t);
-    else if (kind == MX_KIND_EXE && !console) sprintf(out + n, "start \"\" \"%s\"\r\n", t);   // cmd ends, its window closes
-    else sprintf(out + n, "%s\"%s\"\r\necho.\r\necho [Programme termine, code %%ERRORLEVEL%%]\r\npause\r\n", kind == MX_KIND_BATCH ? "call " : "", t);
+    int n = snprintf(out, room, "@echo off\r\nrem Written by the open-an-exe add-on; replaced at every start.\r\ncd /d \"%s\"\r\n", d);
+    if (kind == MX_KIND_MSI) snprintf(out + n, room - (size_t)n, "start \"\" msiexec /i \"%s\"\r\n", t);
+    else if (kind == MX_KIND_EXE && !console) snprintf(out + n, room - (size_t)n, "start \"\" \"%s\"\r\n", t);   // cmd ends, its window closes
+    else snprintf(out + n, room - (size_t)n, "%s\"%s\"\r\necho.\r\necho [Programme termine, code %%ERRORLEVEL%%]\r\npause\r\n", kind == MX_KIND_BATCH ? "call " : "", t);
     free(dir); free(d); free(t);
     return out;
 }
