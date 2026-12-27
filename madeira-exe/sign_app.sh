@@ -6,7 +6,7 @@ sign() {   # <bundle> <its executable>
   local ent="$tmp/$(basename "$1").plist"
   if python3 "$here/entitlements.py" "$2" > "$ent"; then
     codesign --force --sign - --entitlements "$ent" "$1"
-    python3 "$here/entitlements.py" "$2" | python3 -c 'import plistlib,sys; assert plistlib.load(sys.stdin.buffer) == plistlib.load(open(sys.argv[1],"rb")), "entitlements changed"' "$ent"
+    python3 "$here/entitlements.py" "$2" | python3 -c 'import plistlib,sys; assert plistlib.loads(sys.stdin.buffer.read()) == plistlib.load(open(sys.argv[1],"rb")), "entitlements changed"' "$ent"
   else
     test $? -eq 3; codesign --force --sign - "$1"
   fi
